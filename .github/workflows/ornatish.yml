@@ -48,6 +48,7 @@ jobs:
           IBOX_TOKEN: ${{ secrets.IBOX_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ADMIN_PHONE: ${{ secrets.ADMIN_PHONE }}
+          WIALON_TOKEN: ${{ secrets.WIALON_TOKEN }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app/web
