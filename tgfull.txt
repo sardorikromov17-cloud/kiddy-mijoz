@@ -1,0 +1,24 @@
+// Telegram ichida ochilganda ekranni TO'LIQ egallaydi (telefonda): Bot API 8.0+ requestFullscreen,
+// pastga surib yopib yuborilmaydi; Telegram tugmalari (yopish, ⋯) ostidagi joy bo'sh qoldiriladi.
+// Telegram ichida ochilganmi? Pastki "🛍 Buyurtma berish" (klaviatura) tugmasidan ochilganda Telegram
+// initData bermaydi (bo'sh keladi) — shuning uchun platformaga ham qaraymiz (Telegram tashqarisida "unknown").
+export const inTelegram = (TG) => !!TG && (!!TG.initData || (!!TG.platform && TG.platform !== "unknown"));
+
+export function tgFullscreen(TG, vars = { top: "--safe-t", bottom: "--safe-b" }) {
+  if (!inTelegram(TG)) return;
+  const root = document.documentElement;
+  const mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent) || ["android", "ios"].includes(TG.platform);
+  const apply = () => {
+    const s = TG.safeAreaInset || {}, c = TG.contentSafeAreaInset || {};
+    const top = TG.isFullscreen ? (s.top || 0) + (c.top || 0) : 0;
+    const bottom = TG.isFullscreen ? (s.bottom || 0) + (c.bottom || 0) : 0;
+    root.style.setProperty(vars.top, `max(env(safe-area-inset-top, 0px), ${top}px)`);
+    root.style.setProperty(vars.bottom, `max(env(safe-area-inset-bottom, 0px), ${bottom}px)`);
+    root.classList.toggle("tg-full", !!TG.isFullscreen);
+  };
+  try { TG.ready(); TG.expand(); } catch { /* */ }
+  try { if (TG.isVersionAtLeast?.("7.7")) TG.disableVerticalSwipes(); } catch { /* */ }
+  try { if (mobile && TG.isVersionAtLeast?.("8.0") && !TG.isFullscreen) TG.requestFullscreen(); } catch { /* */ }
+  for (const ev of ["fullscreenChanged", "safeAreaChanged", "contentSafeAreaChanged", "viewportChanged"]) { try { TG.onEvent(ev, apply); } catch { /* */ } }
+  apply();
+}

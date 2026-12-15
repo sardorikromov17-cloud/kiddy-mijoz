@@ -1,0 +1,54 @@
+// Ilova qobig'ini keshlaydi — internet sekin bo'lsa ham darhol ochiladi.
+// API so'rovlari keshlanmaydi (narx va qoldiq doim yangi bo'lsin).
+const VERSION = "kt-v18";
+const IMG = "kt-img-v1";
+const IMG_MAX = 400; // telefonda saqlanadigan tovar rasmlari soni
+const SHELL = ["./", "index.html", "config.js", "css/app.css", "js/app.js", "js/api.js", "js/scanner.js", "js/tgfull.js",
+  "js/vendor/zxing-browser.min.js", "manifest.webmanifest", "icons/logo.png", "icons/icon-192.png"];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== IMG).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+async function trimImages() {
+  const c = await caches.open(IMG);
+  const keys = await c.keys();
+  for (const k of keys.slice(0, Math.max(0, keys.length - IMG_MAX))) await c.delete(k);
+}
+
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+
+  // Rasmlar (ruxsat berilganlari): avval telefondagi nusxa, bo'lmasa tarmoqdan olib saqlanadi
+  if (req.destination === "image" && /^https?:$/.test(url.protocol)) {
+    e.respondWith(caches.open(IMG).then(async (c) => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) { c.put(req, res.clone()).then(trimImages).catch(() => {}); }
+      return res;
+    }).catch(() => fetch(req)));
+    return;
+  }
+
+  if (url.origin !== location.origin) return;
+  const isPage = req.mode === "navigate";
+  const network = fetch(req).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+    return res;
+  });
+  // Avval tarmoq (2,5 soniyagacha kutiladi), sekin bo'lsa yoki internet bo'lmasa — telefondagi nusxa
+  const cached = () => caches.match(req).then((r) => r || (isPage ? caches.match("index.html") : undefined));
+  e.respondWith(new Promise((resolve) => {
+    let done = false;
+    const t = setTimeout(() => cached().then((r) => { if (r && !done) { done = true; resolve(r); } }), 900);
+    network.then((res) => { if (!done) { done = true; clearTimeout(t); resolve(res); } })
+      .catch(() => cached().then((r) => { if (!done) { done = true; clearTimeout(t); resolve(r || Response.error()); } }));
+  }));
+});
